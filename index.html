@@ -492,7 +492,8 @@ async function rotear(){
   const rota = location.hash || '#/';
   marcarAtivo(rota);
   window.scrollTo(0,0);
-  if(rota.startsWith('#/paciente/')) return telaFicha(rota.split('/')[2]); if(rota.startsWith('#/laser/')) return telaLaserDia(rota.split('/')[2]);
+  if(rota.startsWith('#/paciente/')) return telaFicha(rota.split('/')[2]); if(rota.startsWith('#/laser/pessoa/')) return telaLaserPessoa(rota.split('/')[3]);
+  if(rota.startsWith('#/laser/')) return telaLaserDia(rota.split('/')[2]);
   if(rota === '#/pacientes') return telaPacientes();
   if(rota === '#/laser') return telaLaser(); if(rota === '#/agenda') return telaAgenda();
   if(rota === '#/financeiro') return telaFinanceiro();
@@ -1748,7 +1749,235 @@ function formCompromisso(c, dataSugerida){
   };
 }
 
-/* ---------- laser (dias de atendimento fora, uma vez por mês em outra cidade) ---------- */ function resumoLaser(dia){ const pessoas = dia.pessoas || []; if(!pessoas.length) return 'Sem ninguém marcado ainda'; const atendidas = pessoas.filter(x => x.status === 'atendida').length; return `${pessoas.length} agendada${pessoas.length > 1 ? 's' : ''} · ${atendidas} atendida${atendidas !== 1 ? 's' : ''}`; } async function telaLaser(){ const dias = await DB.todos('laser'); const proximos = dias.filter(d => d.data >= hoje()).sort((a,b) => a.data.localeCompare(b.data)); const anteriores = dias.filter(d => d.data < hoje()).sort((a,b) => b.data.localeCompare(a.data)); const linha = d => `<div class="linha" data-id="${d.id}"><div class="ret" style="font-size:11px">${dataBR(d.data).slice(0,5)}</div><div style="flex:1"><b>${esc(d.cidade)}</b><br><small>${esc(resumoLaser(d))}</small></div></div>`; tela.innerHTML = `<div class="cabecalho"><h1>Laser</h1><button class="btn" id="novoDiaLaser">${ICO.mais}Novo dia</button></div><div class="etiqueta" style="margin:0 0 10px">Próximos</div>${!proximos.length ? `<p class="sub" style="padding:2px 2px 18px">Nenhum dia agendado.</p>` : `<div class="lista" style="margin-bottom:22px">${proximos.map(linha).join('')}</div>`}<div class="etiqueta" style="margin:0 0 10px">Anteriores</div>${!anteriores.length ? `<p class="sub" style="padding:2px 2px 8px">Nenhum dia anterior.</p>` : `<div class="lista">${anteriores.map(linha).join('')}</div>`}`; tela.querySelector('#novoDiaLaser').onclick = () => formDiaLaser(); tela.querySelectorAll('[data-id]').forEach(l => l.onclick = () => location.hash = '#/laser/' + l.dataset.id); } function formDiaLaser(dia){ const novo = !dia; dia = dia || {id:id(), cidade:'', data:hoje(), local:'', obs:'', pessoas:[], criadoEm:Date.now()}; abrirModal(`<div class="topo"><h2>${novo ? 'Novo dia de laser' : 'Editar dia'}</h2></div><label class="campo"><span>Cidade</span><input id="lcidade" value="${esc(dia.cidade)}" placeholder="Ex.: Caxias do Sul"></label><div class="dupla"><label class="campo"><span>Data</span><input id="ldata" type="date" value="${esc(dia.data)}"></label><label class="campo"><span>Local <span style="font-weight:400;color:var(--cinza)">(opcional)</span></span><input id="llocal" value="${esc(dia.local)}"></label></div><label class="campo"><span>Observações</span><textarea id="lobs">${esc(dia.obs)}</textarea></label><div class="acoes">${novo ? '' : '<button class="btn texto perigo" id="ldel" style="margin-right:auto">Excluir</button>'}<button class="btn texto" id="lcanc">Cancelar</button><button class="btn" id="lsalvar">Salvar</button></div>`); modalCorpo.querySelector('#lcanc').onclick = fecharModal; const del = modalCorpo.querySelector('#ldel'); if(del) del.onclick = async () => { if(!await confirmar(`Excluir o dia de laser em ${dia.cidade} e todas as pessoas marcadas nele? Não tem como desfazer.`)) return; for(const c of await DB.por('compromissos','laserId',dia.id)) await DB.apagar('compromissos', c.id); await DB.apagar('laser', dia.id); fecharModal(); aviso('Dia excluído.'); location.hash = '#/laser'; }; modalCorpo.querySelector('#lsalvar').onclick = async () => { const cidade = modalCorpo.querySelector('#lcidade').value.trim(); if(!cidade){ aviso('Informe a cidade.'); return; } const data = modalCorpo.querySelector('#ldata').value || hoje(); const reg = {...dia, cidade, data, local: modalCorpo.querySelector('#llocal').value.trim(), obs: modalCorpo.querySelector('#lobs').value.trim()}; await DB.gravar('laser', reg); const compExistente = (await DB.por('compromissos','laserId',reg.id))[0]; const comp = compExistente || {id:id(), laserId:reg.id, dataFim:'', horaIni:'', horaFim:'', criadoEm:Date.now()}; await DB.gravar('compromissos', {...comp, titulo:`Laser — ${cidade}`, data, diaInteiro:true}); fecharModal(); aviso(novo ? 'Dia criado.' : 'Dia salvo.'); if(location.hash === '#/laser/' + reg.id) telaLaserDia(reg.id); else location.hash = '#/laser/' + reg.id; }; } async function telaLaserDia(did){ const dia = await DB.ler('laser', did); if(!dia){ tela.innerHTML = `<div class="vazio"><h2>Dia não encontrado</h2><p>Este registro não existe.</p></div>`; return; } const pessoas = (dia.pessoas || []).slice().sort((a,b) => (a.hora || '99:99').localeCompare(b.hora || '99:99')); const atendidas = pessoas.filter(x => x.status === 'atendida'); const recebido = atendidas.reduce((t,x) => t + (x.valorCentavos || 0), 0); const previsto = pessoas.filter(x => x.status !== 'atendida' && x.status !== 'faltou').reduce((t,x) => t + (x.valorCentavos || 0), 0); const SELOS_LASER = {atendida:'<span class="selo">atendida</span>', faltou:'<span class="selo perigo">faltou</span>'}; const ROTULOS_LASER = {marcar:'A confirmar', confirmada:'Confirmada', atendida:'Atendida', faltou:'Faltou'}; const lembretePessoa = pe => { const w = zap(pe.telefone); if(!w) return ''; const primeiro = pe.nome.split(' ')[0]; const txt = `Oi ${primeiro}! Confirmando seu horário de depilação a laser ${quandoBR(dia.data)}${pe.hora ? ' às ' + pe.hora : ''} em ${dia.cidade} 😊`; return `<a class="btn claro" href="${w}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" style="padding:7px 14px;font-size:13px;flex:none" onclick="event.stopPropagation()">Lembrar</a>`; }; tela.innerHTML = `<a href="#/laser" class="btn texto" style="margin-bottom:18px;padding-left:0">${ICO.volta}Laser</a><div class="cabecalho"><div><h1>${esc(dia.cidade)}</h1><p class="sub">${dataBR(dia.data)}${dia.local ? ' · ' + esc(dia.local) : ''}</p></div><div style="display:flex;gap:8px"><button class="btn claro" id="editarDiaLaser">Editar dia</button><button class="btn" id="agendarPessoaLaser">${ICO.mais}Agendar</button></div></div>${dia.obs ? `<p class="sub" style="margin:-14px 0 22px;white-space:pre-wrap">${esc(dia.obs)}</p>` : ''}<div class="grade3"><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Agendadas</div><div class="num">${pessoas.length}</div></div><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Atendidas</div><div class="num">${atendidas.length}</div></div><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Recebido no dia</div><div class="num" style="font-size:28px;margin-top:16px">${moeda(recebido)}</div></div></div>${previsto > 0 ? `<p class="sub" style="margin-top:14px">Previsto para o dia: ${moeda(previsto)}</p>` : ''}<div class="etiqueta" style="margin:28px 0 10px">Pessoas marcadas</div>${!pessoas.length ? `<div class="vazio"><h2>Ninguém marcado ainda</h2><p>Monte a agenda deste dia com o botão Agendar.</p></div>` : `<div class="lista">${pessoas.map(pe => `<div class="linha" data-pid="${pe.id}"><div class="ret" style="font-size:11px">${pe.hora || '—'}</div><div style="flex:1"><b>${esc(pe.nome)}</b>${SELOS_LASER[pe.status] || ''}<br><small>${[pe.area, pe.valorCentavos ? moeda(pe.valorCentavos) : '', ROTULOS_LASER[pe.status] || ''].filter(Boolean).join(' · ')}</small></div>${lembretePessoa(pe)}</div>`).join('')}</div>`}`; tela.querySelector('#editarDiaLaser').onclick = () => formDiaLaser(dia); tela.querySelector('#agendarPessoaLaser').onclick = () => formPessoaLaser(dia); tela.querySelectorAll('[data-pid]').forEach(l => l.onclick = () => { const pe = (dia.pessoas || []).find(x => x.id === l.dataset.pid); if(pe) formPessoaLaser(dia, pe); }); } function formPessoaLaser(dia, pessoa){ const novo = !pessoa; const pe = pessoa || {id:id(), hora:'', nome:'', telefone:'', area:'', valorCentavos:0, status:'marcar', obs:'', receitaId:''}; abrirModal(`<div class="topo"><h2>${novo ? 'Agendar pessoa' : 'Editar pessoa'}</h2></div><div class="dupla"><label class="campo"><span>Hora</span><input id="phora" type="time" value="${esc(pe.hora)}"></label><label class="campo"><span>Nome</span><input id="pnome" value="${esc(pe.nome)}"></label><label class="campo"><span>Telefone/WhatsApp</span><input id="ptel" inputmode="tel" value="${esc(pe.telefone)}"></label><label class="campo"><span>Área</span><input id="parea" placeholder="Ex.: axilas, virilha" value="${esc(pe.area)}"></label><label class="campo"><span>Valor</span><input id="pvalor" inputmode="decimal" value="${pe.valorCentavos ? valorTexto(pe.valorCentavos) : ''}" placeholder="0,00"></label><label class="campo"><span>Situação</span><select id="psit"><option value="marcar" ${pe.status === 'marcar' ? 'selected' : ''}>A confirmar</option><option value="confirmada" ${pe.status === 'confirmada' ? 'selected' : ''}>Confirmada</option><option value="atendida" ${pe.status === 'atendida' ? 'selected' : ''}>Atendida</option><option value="faltou" ${pe.status === 'faltou' ? 'selected' : ''}>Faltou</option></select></label></div><label class="campo"><span>Observações</span><textarea id="pobs">${esc(pe.obs)}</textarea></label><div class="acoes">${novo ? '' : '<button class="btn texto perigo" id="pdel" style="margin-right:auto">Excluir</button>'}<button class="btn texto" id="pcanc">Cancelar</button><button class="btn" id="psalvar">Salvar</button></div>`); modalCorpo.querySelector('#pcanc').onclick = fecharModal; const del = modalCorpo.querySelector('#pdel'); if(del) del.onclick = async () => { if(!await confirmar(`Excluir ${pe.nome} deste dia?`)) return; const atual = await DB.ler('laser', dia.id); atual.pessoas = (atual.pessoas || []).filter(x => x.id !== pe.id); await DB.gravar('laser', atual); fecharModal(); aviso('Pessoa excluída.'); telaLaserDia(dia.id); }; modalCorpo.querySelector('#psalvar').onclick = async () => { const nome = modalCorpo.querySelector('#pnome').value.trim(); if(!nome){ aviso('O nome é obrigatório.'); return; } const reg = {...pe, nome, hora: modalCorpo.querySelector('#phora').value, telefone: modalCorpo.querySelector('#ptel').value.trim(), area: modalCorpo.querySelector('#parea').value.trim(), valorCentavos: dinheiro(modalCorpo.querySelector('#pvalor').value), status: modalCorpo.querySelector('#psit').value, obs: modalCorpo.querySelector('#pobs').value.trim()}; const atual = await DB.ler('laser', dia.id); const lista = atual.pessoas || []; const i = lista.findIndex(x => x.id === reg.id); if(i === -1) lista.push(reg); else lista[i] = reg; atual.pessoas = lista; await DB.gravar('laser', atual); fecharModal(); aviso('Pessoa salva.'); if(reg.status === 'atendida' && reg.valorCentavos > 0 && !reg.receitaId){ if(await perguntar('Registrar pagamento', `Lançar ${moeda(reg.valorCentavos)} de ${reg.nome} no Financeiro?`, 'Registrar', 'Agora não')){ const rec = {id:id(), data:dia.data, pacienteId:'', procedimento:`Laser ${dia.cidade} — ${reg.nome} (${reg.area})`, valorCentavos:reg.valorCentavos, forma:'pix', status:'recebido', obs:'', criadoEm:Date.now()}; await DB.gravar('receitas', rec); const atual2 = await DB.ler('laser', dia.id); const j = (atual2.pessoas || []).findIndex(x => x.id === reg.id); if(j !== -1){ atual2.pessoas[j].receitaId = rec.id; await DB.gravar('laser', atual2); } } } telaLaserDia(dia.id); }; } /* ---------- financeiro ---------- */
+/* ---------- laser (dias de atendimento fora, uma vez por mês em outra cidade) ---------- */ function resumoLaser(dia){ const pessoas = dia.pessoas || []; if(!pessoas.length) return 'Sem ninguém marcado ainda'; const atendidas = pessoas.filter(x => x.status === 'atendida').length; return `${pessoas.length} agendada${pessoas.length > 1 ? 's' : ''} · ${atendidas} atendida${atendidas !== 1 ? 's' : ''}`; } let abaLaser = 'dias';
+async function telaLaser(){ const dias = await DB.todos('laser'); const proximos = dias.filter(d => d.data >= hoje()).sort((a,b) => a.data.localeCompare(b.data)); const anteriores = dias.filter(d => d.data < hoje()).sort((a,b) => b.data.localeCompare(a.data)); const linha = d => `<div class="linha" data-id="${d.id}"><div class="ret" style="font-size:11px">${dataBR(d.data).slice(0,5)}</div><div style="flex:1"><b>${esc(d.cidade)}</b><br><small>${esc(resumoLaser(d))}</small></div></div>`; tela.innerHTML = `<div class="cabecalho"><h1>Laser</h1><button class="btn" id="novoDiaLaser">${ICO.mais}Novo dia</button></div><div class="abas" style="margin-bottom:22px"><button data-abal="dias">Dias</button><button data-abal="pessoas">Pessoas</button></div><div id="corpoLaser"></div>`; const corpoL = tela.querySelector('#corpoLaser'); const htmlDias = `<div class="etiqueta" style="margin:0 0 10px">Próximos</div>${!proximos.length ? `<p class="sub" style="padding:2px 2px 18px">Nenhum dia agendado.</p>` : `<div class="lista" style="margin-bottom:22px">${proximos.map(linha).join('')}</div>`}<div class="etiqueta" style="margin:0 0 10px">Anteriores</div>${!anteriores.length ? `<p class="sub" style="padding:2px 2px 8px">Nenhum dia anterior.</p>` : `<div class="lista">${anteriores.map(linha).join('')}</div>`}`;
+  tela.querySelector('#novoDiaLaser').onclick = () => formDiaLaser();
+  const pintarAbaL = () => tela.querySelectorAll('[data-abal]').forEach(b => b.classList.toggle('ativo', b.dataset.abal === abaLaser));
+  const montarL = () => {
+    if(abaLaser === 'pessoas') return telaLaserPessoas(corpoL);
+    corpoL.innerHTML = htmlDias;
+    corpoL.querySelectorAll('[data-id]').forEach(l => l.onclick = () => location.hash = '#/laser/' + l.dataset.id);
+  };
+  tela.querySelectorAll('[data-abal]').forEach(b => b.onclick = () => { abaLaser = b.dataset.abal; pintarAbaL(); montarL(); });
+  pintarAbaL(); montarL();
+} function formDiaLaser(dia){ const novo = !dia; dia = dia || {id:id(), cidade:'', data:hoje(), local:'', obs:'', pessoas:[], criadoEm:Date.now()}; abrirModal(`<div class="topo"><h2>${novo ? 'Novo dia de laser' : 'Editar dia'}</h2></div><label class="campo"><span>Cidade</span><input id="lcidade" value="${esc(dia.cidade)}" placeholder="Ex.: Caxias do Sul"></label><div class="dupla"><label class="campo"><span>Data</span><input id="ldata" type="date" value="${esc(dia.data)}"></label><label class="campo"><span>Local <span style="font-weight:400;color:var(--cinza)">(opcional)</span></span><input id="llocal" value="${esc(dia.local)}"></label></div><label class="campo"><span>Observações</span><textarea id="lobs">${esc(dia.obs)}</textarea></label><div class="acoes">${novo ? '' : '<button class="btn texto perigo" id="ldel" style="margin-right:auto">Excluir</button>'}<button class="btn texto" id="lcanc">Cancelar</button><button class="btn" id="lsalvar">Salvar</button></div>`); modalCorpo.querySelector('#lcanc').onclick = fecharModal; const del = modalCorpo.querySelector('#ldel'); if(del) del.onclick = async () => { if(!await confirmar(`Excluir o dia de laser em ${dia.cidade} e todas as pessoas marcadas nele? Não tem como desfazer.`)) return; for(const c of await DB.por('compromissos','laserId',dia.id)) await DB.apagar('compromissos', c.id); await DB.apagar('laser', dia.id); fecharModal(); aviso('Dia excluído.'); location.hash = '#/laser'; }; modalCorpo.querySelector('#lsalvar').onclick = async () => { const cidade = modalCorpo.querySelector('#lcidade').value.trim(); if(!cidade){ aviso('Informe a cidade.'); return; } const data = modalCorpo.querySelector('#ldata').value || hoje(); const reg = {...dia, cidade, data, local: modalCorpo.querySelector('#llocal').value.trim(), obs: modalCorpo.querySelector('#lobs').value.trim()}; await DB.gravar('laser', reg); const compExistente = (await DB.por('compromissos','laserId',reg.id))[0]; const comp = compExistente || {id:id(), laserId:reg.id, dataFim:'', horaIni:'', horaFim:'', criadoEm:Date.now()}; await DB.gravar('compromissos', {...comp, titulo:`Laser — ${cidade}`, data, diaInteiro:true}); fecharModal(); aviso(novo ? 'Dia criado.' : 'Dia salvo.'); if(location.hash === '#/laser/' + reg.id) telaLaserDia(reg.id); else location.hash = '#/laser/' + reg.id; }; } async function telaLaserDia(did){ const dia = await DB.ler('laser', did); if(!dia){ tela.innerHTML = `<div class="vazio"><h2>Dia não encontrado</h2><p>Este registro não existe.</p></div>`; return; } const pessoas = (dia.pessoas || []).slice().sort((a,b) => (a.hora || '99:99').localeCompare(b.hora || '99:99')); const atendidas = pessoas.filter(x => x.status === 'atendida'); const recebido = atendidas.reduce((t,x) => t + (x.valorCentavos || 0), 0); const previsto = pessoas.filter(x => x.status !== 'atendida' && x.status !== 'faltou').reduce((t,x) => t + (x.valorCentavos || 0), 0); const SELOS_LASER = {atendida:'<span class="selo">atendida</span>', faltou:'<span class="selo perigo">faltou</span>'}; const ROTULOS_LASER = {marcar:'A confirmar', confirmada:'Confirmada', atendida:'Atendida', faltou:'Faltou'}; const lembretePessoa = pe => { const w = zap(pe.telefone); if(!w) return ''; const primeiro = pe.nome.split(' ')[0]; const txt = `Oi ${primeiro}! Confirmando seu horário de depilação a laser ${quandoBR(dia.data)}${pe.hora ? ' às ' + pe.hora : ''} em ${dia.cidade} 😊`; return `<a class="btn claro" href="${w}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" style="padding:7px 14px;font-size:13px;flex:none" onclick="event.stopPropagation()">Lembrar</a>`; }; tela.innerHTML = `<a href="#/laser" class="btn texto" style="margin-bottom:18px;padding-left:0">${ICO.volta}Laser</a><div class="cabecalho"><div><h1>${esc(dia.cidade)}</h1><p class="sub">${dataBR(dia.data)}${dia.local ? ' · ' + esc(dia.local) : ''}</p></div><div style="display:flex;gap:8px"><button class="btn claro" id="editarDiaLaser">Editar dia</button><button class="btn" id="agendarPessoaLaser">${ICO.mais}Agendar</button></div></div>${dia.obs ? `<p class="sub" style="margin:-14px 0 22px;white-space:pre-wrap">${esc(dia.obs)}</p>` : ''}<div class="grade3"><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Agendadas</div><div class="num">${pessoas.length}</div></div><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Atendidas</div><div class="num">${atendidas.length}</div></div><div class="cartao" style="padding:24px 22px"><div class="etiqueta">Recebido no dia</div><div class="num" style="font-size:28px;margin-top:16px">${moeda(recebido)}</div></div></div>${previsto > 0 ? `<p class="sub" style="margin-top:14px">Previsto para o dia: ${moeda(previsto)}</p>` : ''}<div class="etiqueta" style="margin:28px 0 10px">Pessoas marcadas</div>${!pessoas.length ? `<div class="vazio"><h2>Ninguém marcado ainda</h2><p>Monte a agenda deste dia com o botão Agendar.</p></div>` : `<div class="lista">${pessoas.map(pe => `<div class="linha" data-pid="${pe.id}"><div class="ret" style="font-size:11px">${pe.hora || '—'}</div><div style="flex:1"><b>${esc(pe.nome)}</b>${SELOS_LASER[pe.status] || ''}${pe.pessoaId ? `<a href="#/laser/pessoa/${pe.pessoaId}" onclick="event.stopPropagation()" style="margin-left:8px;font-size:11.5px;color:var(--cinza)">histórico</a>` : ''}<br><small>${[pe.area, pe.valorCentavos ? moeda(pe.valorCentavos) : '', ROTULOS_LASER[pe.status] || ''].filter(Boolean).join(' · ')}</small></div>${lembretePessoa(pe)}</div>`).join('')}</div>`}`; tela.querySelector('#editarDiaLaser').onclick = () => formDiaLaser(dia); tela.querySelector('#agendarPessoaLaser').onclick = () => formPessoaLaser(dia); tela.querySelectorAll('[data-pid]').forEach(l => l.onclick = () => { const pe = (dia.pessoas || []).find(x => x.id === l.dataset.pid); if(pe) formPessoaLaser(dia, pe); }); } function formPessoaLaser(dia, pessoa){ const novo = !pessoa; const pe = pessoa || {id:id(), hora:'', nome:'', telefone:'', area:'', valorCentavos:0, status:'marcar', obs:'', receitaId:''}; abrirModal(`<div class="topo"><h2>${novo ? 'Agendar pessoa' : 'Editar pessoa'}</h2></div><div class="dupla"><label class="campo"><span>Hora</span><input id="phora" type="time" value="${esc(pe.hora)}"></label><label class="campo"><span>Nome</span><input id="pnome" value="${esc(pe.nome)}" autocomplete="off"><div id="psug"></div><div id="pjahouve" class="sub" style="margin-top:6px"></div></label><label class="campo"><span>Telefone/WhatsApp</span><input id="ptel" inputmode="tel" value="${esc(pe.telefone)}"></label><label class="campo"><span>Área</span><input id="parea" placeholder="Ex.: axilas, virilha" value="${esc(pe.area)}"></label><label class="campo"><span>Valor</span><input id="pvalor" inputmode="decimal" value="${pe.valorCentavos ? valorTexto(pe.valorCentavos) : ''}" placeholder="0,00"></label><label class="campo"><span>Situação</span><select id="psit"><option value="marcar" ${pe.status === 'marcar' ? 'selected' : ''}>A confirmar</option><option value="confirmada" ${pe.status === 'confirmada' ? 'selected' : ''}>Confirmada</option><option value="atendida" ${pe.status === 'atendida' ? 'selected' : ''}>Atendida</option><option value="faltou" ${pe.status === 'faltou' ? 'selected' : ''}>Faltou</option></select></label></div><label class="campo"><span>Observações</span><textarea id="pobs">${esc(pe.obs)}</textarea></label><div class="acoes">${novo ? '' : '<button class="btn texto perigo" id="pdel" style="margin-right:auto">Excluir</button>'}<button class="btn texto" id="pcanc">Cancelar</button><button class="btn" id="psalvar">Salvar</button></div>`); modalCorpo.querySelector('#pcanc').onclick = fecharModal;
+
+  /* sugere quem já foi atendida antes, para o histórico não se partir em nomes soltos */
+  let vinculo = pe.pessoaId || '';
+  (async () => {
+    await ligarPessoasLaser();
+    const conhecidas = await DB.todos('laserPessoas');
+    const campoNome = modalCorpo.querySelector('#pnome');
+    const caixaSug = modalCorpo.querySelector('#psug');
+    const aviso2 = modalCorpo.querySelector('#pjahouve');
+    if(!campoNome) return;
+
+    const mostrarHistorico = async () => {
+      aviso2.innerHTML = '';
+      if(!vinculo) return;
+      const s = (await sessoesDaPessoa(vinculo)).filter(x => x.status === 'atendida');
+      if(!s.length){ aviso2.textContent = 'Já cadastrada · primeira sessão'; return; }
+      const areas = porArea(s).slice(0, 3)
+        .map(a => `${a.area} ${a.n + 1}ª · última há ${diasDesde(a.ultima)} dias`).join(' | ');
+      aviso2.innerHTML = `<span style="color:var(--verde);font-weight:600">${s.length} sessão${s.length > 1 ? 'ões' : ''}</span> · ${esc(areas)}`;
+    };
+
+    const escolher = p2 => {
+      vinculo = p2.id;
+      campoNome.value = p2.nome;
+      if(p2.telefone && !modalCorpo.querySelector('#ptel').value) modalCorpo.querySelector('#ptel').value = p2.telefone;
+      caixaSug.innerHTML = '';
+      mostrarHistorico();
+    };
+
+    campoNome.oninput = () => {
+      vinculo = '';
+      aviso2.innerHTML = '';
+      const t = chaveNome(campoNome.value);
+      const achou = t.length < 2 ? [] : conhecidas.filter(p2 => chaveNome(p2.nome).includes(t)).slice(0, 4);
+      const exata = conhecidas.find(p2 => chaveNome(p2.nome) === t);
+      if(exata){ vinculo = exata.id; mostrarHistorico(); }
+      caixaSug.innerHTML = (achou.length && !exata)
+        ? `<div style="border:1px solid var(--linha);border-radius:var(--r);margin-top:6px;overflow:hidden">
+            ${achou.map(p2 => `<button type="button" data-sug="${p2.id}" style="display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;font-size:13.5px;cursor:pointer">
+              <b>${esc(p2.nome)}</b>${p2.cidade ? ` <span style="color:var(--cinza)">· ${esc(p2.cidade)}</span>` : ''}</button>`).join('')}
+          </div>` : '';
+      caixaSug.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => escolher(conhecidas.find(p2 => p2.id === b.dataset.sug)));
+    };
+    mostrarHistorico();
+  })();
+
+  const del = modalCorpo.querySelector('#pdel'); if(del) del.onclick = async () => { if(!await confirmar(`Excluir ${pe.nome} deste dia?`)) return; const atual = await DB.ler('laser', dia.id); atual.pessoas = (atual.pessoas || []).filter(x => x.id !== pe.id); await DB.gravar('laser', atual); fecharModal(); aviso('Pessoa excluída.'); telaLaserDia(dia.id); }; modalCorpo.querySelector('#psalvar').onclick = async () => { const nome = modalCorpo.querySelector('#pnome').value.trim(); if(!nome){ aviso('O nome é obrigatório.'); return; } const telefone = modalCorpo.querySelector('#ptel').value.trim();
+
+    /* cria ou reaproveita o registro da pessoa, para o histórico se manter ligado */
+    let pessoaId = vinculo;
+    const conhecidas2 = await DB.todos('laserPessoas');
+    let ficha = pessoaId ? conhecidas2.find(x => x.id === pessoaId) : conhecidas2.find(x => chaveNome(x.nome) === chaveNome(nome));
+    if(!ficha){
+      ficha = {id:id(), nome, telefone, cidade:dia.cidade || '', criadoEm:Date.now()};
+      await DB.gravar('laserPessoas', ficha);
+    } else if((telefone && ficha.telefone !== telefone) || ficha.nome !== nome){
+      ficha = {...ficha, nome, telefone: telefone || ficha.telefone};
+      await DB.gravar('laserPessoas', ficha);
+    }
+    pessoaId = ficha.id;
+
+    const reg = {...pe, nome, pessoaId, hora: modalCorpo.querySelector('#phora').value, telefone, area: modalCorpo.querySelector('#parea').value.trim(), valorCentavos: dinheiro(modalCorpo.querySelector('#pvalor').value), status: modalCorpo.querySelector('#psit').value, obs: modalCorpo.querySelector('#pobs').value.trim()}; const atual = await DB.ler('laser', dia.id); const lista = atual.pessoas || []; const i = lista.findIndex(x => x.id === reg.id); if(i === -1) lista.push(reg); else lista[i] = reg; atual.pessoas = lista; await DB.gravar('laser', atual); fecharModal(); aviso('Pessoa salva.'); if(reg.status === 'atendida' && reg.valorCentavos > 0 && !reg.receitaId){ if(await perguntar('Registrar pagamento', `Lançar ${moeda(reg.valorCentavos)} de ${reg.nome} no Financeiro?`, 'Registrar', 'Agora não')){ const rec = {id:id(), data:dia.data, pacienteId:'', procedimento:`Laser ${dia.cidade} — ${reg.nome} (${reg.area})`, valorCentavos:reg.valorCentavos, forma:'pix', status:'recebido', obs:'', criadoEm:Date.now()}; await DB.gravar('receitas', rec); const atual2 = await DB.ler('laser', dia.id); const j = (atual2.pessoas || []).findIndex(x => x.id === reg.id); if(j !== -1){ atual2.pessoas[j].receitaId = rec.id; await DB.gravar('laser', atual2); } } } telaLaserDia(dia.id); }; } 
+/* ---------- pessoas do laser: identidade e histórico ----------
+   Cada pessoa vira um registro leve em 'laserPessoas'. As sessões continuam
+   dentro de cada dia; o vínculo é o campo pessoaId. */
+const ROTULOS_LASER = {marcar:'A confirmar', confirmada:'Confirmada', atendida:'Atendida', faltou:'Faltou'};
+const chaveNome = n => String(n || '').trim().toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+
+/* Liga as sessões antigas (sem pessoaId) a um registro, agrupando por nome.
+   Roda uma vez; depois disso as novas já nascem ligadas. */
+async function ligarPessoasLaser(){
+  const [dias, pessoas] = await Promise.all([DB.todos('laser'), DB.todos('laserPessoas')]);
+  const porNome = new Map(pessoas.map(p => [chaveNome(p.nome), p]));
+  let mudou = false;
+
+  for(const dia of dias){
+    let alterouDia = false;
+    for(const pe of (dia.pessoas || [])){
+      if(pe.pessoaId || !pe.nome) continue;
+      const k = chaveNome(pe.nome);
+      let reg = porNome.get(k);
+      if(!reg){
+        reg = {id:id(), nome:pe.nome.trim(), telefone:pe.telefone || '', cidade:dia.cidade || '', criadoEm:Date.now()};
+        porNome.set(k, reg);
+        await DB.gravar('laserPessoas', reg);
+        mudou = true;
+      } else if(!reg.telefone && pe.telefone){
+        reg.telefone = pe.telefone;
+        await DB.gravar('laserPessoas', reg);
+      }
+      pe.pessoaId = reg.id;
+      alterouDia = true;
+    }
+    if(alterouDia) await DB.gravar('laser', dia);
+  }
+  return mudou;
+}
+
+/* Todas as sessões de uma pessoa, da mais recente para a mais antiga. */
+async function sessoesDaPessoa(pessoaId){
+  const dias = await DB.todos('laser');
+  const s = [];
+  dias.forEach(d => (d.pessoas || [])
+    .filter(pe => pe.pessoaId === pessoaId)
+    .forEach(pe => s.push({...pe, data:d.data, cidade:d.cidade, diaId:d.id})));
+  return s.sort((a,b) => b.data.localeCompare(a.data) || (b.hora || '').localeCompare(a.hora || ''));
+}
+
+/* Conta as sessões atendidas por área. Uma sessão pode ter mais de uma área,
+   separadas por vírgula: "axilas, virilha". */
+function porArea(sessoes){
+  const m = new Map();
+  sessoes.filter(s => s.status === 'atendida').forEach(s => {
+    String(s.area || '').split(',').map(a => a.trim()).filter(Boolean).forEach(a => {
+      const k = a.toLowerCase();
+      const at = m.get(k) || {area:a, n:0, ultima:''};
+      at.n++;
+      if(s.data > at.ultima) at.ultima = s.data;
+      m.set(k, at);
+    });
+  });
+  return [...m.values()].sort((a,b) => b.n - a.n);
+}
+
+const diasDesde = ds => Math.round((new Date(hoje() + 'T12:00:00') - new Date(ds + 'T12:00:00')) / 86400000);
+
+async function telaLaserPessoas(alvo){
+  await ligarPessoasLaser();
+  const [pessoas, dias] = await Promise.all([DB.todos('laserPessoas'), DB.todos('laser')]);
+
+  /* contagem e última sessão de cada pessoa, numa passada só */
+  const resumo = new Map();
+  dias.forEach(d => (d.pessoas || []).forEach(pe => {
+    if(!pe.pessoaId) return;
+    const r = resumo.get(pe.pessoaId) || {n:0, ultima:''};
+    if(pe.status === 'atendida'){ r.n++; if(d.data > r.ultima) r.ultima = d.data; }
+    resumo.set(pe.pessoaId, r);
+  }));
+
+  const lista = pessoas.sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
+  alvo.innerHTML = `
+    <div class="busca">${ICO.busca}<input id="qLaser" type="search" placeholder="Buscar pelo nome" autocomplete="off"></div>
+    <div id="resLaserPessoas"></div>`;
+
+  const destino = alvo.querySelector('#resLaserPessoas');
+  const pintar = termo => {
+    const t = chaveNome(termo);
+    const vis = t ? lista.filter(p => chaveNome(p.nome).includes(t)) : lista;
+    if(!lista.length){
+      destino.innerHTML = `<div class="vazio"><h2>Ninguém ainda</h2><p>As pessoas aparecem aqui conforme você as agenda nos dias.</p></div>`;
+      return;
+    }
+    if(!vis.length){
+      destino.innerHTML = `<div class="vazio"><h2>Nada encontrado</h2><p>Nenhum nome contém “${esc(termo)}”.</p></div>`;
+      return;
+    }
+    destino.innerHTML = `<div class="lista">${vis.map(p => {
+      const r = resumo.get(p.id) || {n:0, ultima:''};
+      return `<div class="linha" data-lpes="${p.id}">
+        <div class="ret">${esc(iniciais(p.nome))}</div>
+        <div style="flex:1"><b>${esc(p.nome)}</b><br>
+          <small>${p.cidade ? esc(p.cidade) + ' · ' : ''}${r.n ? `${r.n} sessão${r.n > 1 ? 'ões' : ''}` : 'sem sessão ainda'}${r.ultima ? ` · última ${dataBR(r.ultima)}` : ''}</small></div>
+      </div>`;
+    }).join('')}</div>`;
+    destino.querySelectorAll('[data-lpes]').forEach(l => l.onclick = () => location.hash = '#/laser/pessoa/' + l.dataset.lpes);
+  };
+
+  pintar('');
+  alvo.querySelector('#qLaser').oninput = e => pintar(e.target.value);
+}
+
+async function telaLaserPessoa(pid){
+  const p = await DB.ler('laserPessoas', pid);
+  if(!p){ tela.innerHTML = `<div class="vazio"><h2>Pessoa não encontrada</h2><p>Este registro não existe.</p></div>`; return; }
+  const sessoes = await sessoesDaPessoa(pid);
+  const areas = porArea(sessoes);
+  const atendidas = sessoes.filter(s => s.status === 'atendida');
+  const pago = atendidas.reduce((t,s) => t + (s.valorCentavos || 0), 0);
+
+  tela.innerHTML = `
+    <a href="#/laser" class="btn texto" style="margin-bottom:18px;padding-left:0">${ICO.volta}Laser</a>
+    <div class="perfil">
+      <div class="ret">${esc(iniciais(p.nome))}</div>
+      <div style="flex:1;min-width:0"><h1 style="font-size:30px">${esc(p.nome)}</h1>
+        <p class="sub">${[p.telefone && esc(p.telefone), p.cidade && esc(p.cidade)].filter(Boolean).join(' · ') || 'Sem telefone'}</p></div>
+      ${zap(p.telefone) ? `<a class="btn claro" href="${zap(p.telefone)}" target="_blank" rel="noopener" style="flex:none">WhatsApp</a>` : ''}
+    </div>
+
+    <div class="grade3" style="margin-bottom:28px">
+      ${[['Sessões feitas', atendidas.length], ['Total pago', moeda(pago)], ['Última sessão', atendidas.length ? dataBR(atendidas[0].data) : '—']]
+        .map(([r,v]) => `<div class="cartao" style="padding:20px 22px"><div class="etiqueta">${r}</div>
+          <div class="num" style="font-size:26px;margin-top:8px">${v}</div></div>`).join('')}
+    </div>
+
+    <div class="etiqueta" style="margin:0 0 10px">Sessões por área</div>
+    ${!areas.length
+      ? `<p class="sub" style="padding:2px 2px 8px">Nenhuma sessão concluída ainda.</p>`
+      : `<div class="lista">${areas.map(a => `<div class="linha" style="cursor:default">
+          <div class="ret" style="font-size:15px">${a.n}</div>
+          <div style="flex:1"><b style="text-transform:capitalize">${esc(a.area)}</b><br>
+            <small>${a.n}ª sessão · última em ${dataBR(a.ultima)} · há ${diasDesde(a.ultima)} dias</small></div>
+        </div>`).join('')}</div>`}
+
+    <div class="etiqueta" style="margin:28px 0 10px">Histórico</div>
+    ${!sessoes.length
+      ? `<p class="sub" style="padding:2px 2px 8px">Sem sessões registradas.</p>`
+      : `<div class="tempo">${sessoes.map(s => `<div class="evento${s.status === 'atendida' ? '' : ' futuro'}">
+          <div class="data">${dataBR(s.data)}${s.hora ? ' · ' + s.hora : ''} · ${esc(s.cidade)}</div>
+          <h3 style="text-transform:capitalize">${esc(s.area || 'Sessão')}</h3>
+          <div class="meta">${[s.valorCentavos ? moeda(s.valorCentavos) : '', ROTULOS_LASER[s.status] || ''].filter(Boolean).join(' · ')}</div>
+          ${s.obs ? `<div class="obs" style="margin-top:6px">${esc(s.obs)}</div>` : ''}
+          <div style="margin-top:8px"><a class="btn texto" href="#/laser/${s.diaId}" style="padding-left:0">Abrir o dia</a></div>
+        </div>`).join('')}</div>`}`;
+}
+
+/* ---------- financeiro ---------- */
 const ANGULOS = ['Frontal','Perfil direito','Perfil esquerdo','45° direito','45° esquerdo'];
 const PROCEDIMENTOS = ['Hipro','Toxina botulínica','Bioestimulador','Depilação a laser'];
 const FORMAS = {pix:'Pix', cartao:'Cartão', dinheiro:'Dinheiro', transferencia:'Transferência'};
