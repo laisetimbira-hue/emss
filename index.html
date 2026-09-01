@@ -2258,7 +2258,14 @@ async function imprimirReceituario(r, p){
       <div class="recSub" style="margin-top:10px">${c.cidade ? esc(c.cidade) + ', ' : ''}${dataExtenso}</div>
     </div>`;
 
-  setTimeout(() => window.print(), 150);
+  /* o navegador usa o título da página como nome do arquivo ao salvar em PDF */
+  const nomeArquivo = String(r.avulso ? (r.nomeAvulso || p.nome) : p.nome)
+    .trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+  const tituloAntes = document.title;
+  document.title = (nomeArquivo || 'Paciente') + '_receituario';
+  const devolver = () => { document.title = tituloAntes; window.removeEventListener('afterprint', devolver); };
+  window.addEventListener('afterprint', devolver);
+  setTimeout(() => { window.print(); setTimeout(devolver, 3000); }, 150);
 }
 
 /* Receituário para quem não é paciente: não entra na base, fica numa lista à parte. */
