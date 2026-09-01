@@ -225,12 +225,12 @@
   /* folha do receituário — só existe na impressão */
   #folha{display:none}
   @media print{
-    @page{size:A4;margin:16mm 18mm}
+    @page{size:A4;margin:0}
     body{background:#fff}
     body>*{display:none!important}
-    body>#folha{display:block!important;font-family:var(--sans);color:#000}
+    body>#folha{display:block!important;font-family:var(--sans);color:#000;padding:18mm 18mm 14mm}
     .aviso{display:none!important}
-    .recTopo{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid #ccc}
+    .recTopo{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid #999}
     .recTopo img{height:52px}
     .recNome{font-family:var(--serif);font-size:20px}
     .recSub{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#555;margin-top:3px}
@@ -244,7 +244,7 @@
     .recRot{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#777;margin-bottom:5px}
     .recAss{margin-top:46px;text-align:center;page-break-inside:avoid}
     .recAss img{display:block;max-width:230px;max-height:70px;object-fit:contain;margin:0 auto}
-    .recRisco{width:230px;height:1px;background:#bbb;margin:2px auto 6px}
+    .recRisco{width:230px;border-top:1px solid #999;margin:2px auto 6px}
   }
 
   .aviso{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--preto);color:var(--branco);padding:10px 18px;border-radius:999px;font-size:13.5px;z-index:60;animation:sobe .28s var(--ease)}
@@ -597,7 +597,10 @@ async function telaPacientes(){
 
   tela.innerHTML = `
     <div class="cabecalho"><h1>Pacientes</h1>
-      <button class="btn" id="nova">${ICO.mais}Nova paciente</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn claro" id="recAvulso">Receituário avulso</button>
+        <button class="btn" id="nova">${ICO.mais}Nova paciente</button>
+      </div></div>
     <div class="busca">${ICO.busca}<input id="q" type="search" placeholder="Buscar pelo nome" autocomplete="off"></div>
     <div id="resultado"></div>`;
 
@@ -625,6 +628,31 @@ async function telaPacientes(){
   pintar('');
   document.getElementById('q').oninput = e => pintar(e.target.value);
   document.getElementById('nova').onclick = () => formPaciente();
+  document.getElementById('recAvulso').onclick = () => formReceituarioAvulso();
+
+  /* receituários emitidos para quem não é paciente ficam listados à parte */
+  const avulsos = (await DB.todos('receituarios')).filter(x => x.avulso)
+    .sort((a,b) => b.data.localeCompare(a.data)).slice(0, 12);
+  if(avulsos.length){
+    const cx = document.createElement('div');
+    cx.innerHTML = `<div class="etiqueta" style="margin:32px 0 10px">Receituários avulsos</div>
+      <div class="lista">${avulsos.map(x => `<div class="linha" data-av="${x.id}">
+        <div class="ret" style="font-size:11px">${dataBR(x.data).slice(0,5)}</div>
+        <div style="flex:1"><b>${esc(x.nomeAvulso || 'Sem nome')}</b><br>
+          <small>${x.itens.length} ${x.itens.length > 1 ? 'itens' : 'item'}${x.itens[0] ? ' · ' + esc(x.itens[0].produto) : ''}</small></div>
+        <button class="btn claro" data-avp="${x.id}" style="padding:7px 14px;font-size:13px;flex:none">Imprimir</button>
+      </div>`).join('')}</div>`;
+    tela.append(cx);
+    cx.querySelectorAll('[data-avp]').forEach(b => b.onclick = async e => {
+      e.stopPropagation();
+      const x = await DB.ler('receituarios', b.dataset.avp);
+      if(x) imprimirReceituario(x, {nome: x.nomeAvulso || ''});
+    });
+    cx.querySelectorAll('[data-av]').forEach(l => l.onclick = async () => {
+      const x = await DB.ler('receituarios', l.dataset.av);
+      if(x) formReceituario({id:'', nome:x.nomeAvulso || '', avulso:true}, x);
+    });
+  }
 }
 
 function formPaciente(p){
@@ -2034,7 +2062,8 @@ const LOGO_REC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMUAAACgCAYAAAC8
 
 async function lerConfig(){
   return (await DB.ler('config', 'geral')) ||
-    {id:'geral', nome:'Emylle Machado', titulo:'Biomédica esteta', registro:'', contato:'', cidade:'Vacaria', assinatura:'', atualizadoEm:0};
+    {id:'geral', nome:'Emylle Machado', titulo:'Biomédica esteta', registro:'', contato:'', cidade:'Vacaria',
+     assinatura:'', assinarImpresso:true, atualizadoEm:0};
 }
 
 async function telaConfig(){
@@ -2060,6 +2089,8 @@ async function telaConfig(){
         <button class="btn claro" id="cfAssinar">${c.assinatura ? 'Assinar de novo' : 'Assinar agora'}</button>
         ${c.assinatura ? '<button class="btn texto perigo" id="cfLimpar">Remover</button>' : ''}
       </div>
+      <label class="marcar" style="margin:16px 0 4px"><input type="checkbox" id="cfImpressa" ${c.assinarImpresso !== false ? 'checked' : ''}>Sair impressa no receituário</label>
+      <p class="sub" style="margin:0">Desligue para imprimir com a linha em branco e assinar à caneta.</p>
     </div>
     <p class="sub" style="text-align:right;margin-top:12px" id="cfEstado">Salva sozinho enquanto você escreve.</p>`;
 
@@ -2078,6 +2109,12 @@ async function telaConfig(){
   };
   tela.querySelectorAll('#cfnome,#cftit,#cfreg,#cfcid,#cfcont').forEach(i =>
     i.oninput = () => { clearTimeout(timer); timer = setTimeout(salvar, 600); });
+  const cx = tela.querySelector('#cfImpressa');
+  if(cx) cx.onchange = async () => {
+    c.assinarImpresso = cx.checked;
+    await DB.gravar('config', {...c, atualizadoEm: Date.now()});
+    aviso(cx.checked ? 'A assinatura sai impressa.' : 'O papel sai com a linha em branco.');
+  };
 
   tela.querySelector('#cfAssinar').onclick = async () => {
     const ass = await Assinatura.abrir(c.nome || 'Assinatura');
@@ -2098,7 +2135,8 @@ async function telaConfig(){
 /* Receituário: itens digitados livremente, com modelos para reaproveitar. */
 async function formReceituario(p, existente){
   const novo = !existente;
-  const r = existente || {id:id(), pacienteId:p.id, data:hoje(), itens:[{produto:'', uso:''}], orientacoes:'', criadoEm:Date.now()};
+  const r = existente || {id:id(), pacienteId:p.id, data:hoje(), itens:[{produto:'', uso:''}], orientacoes:'',
+    avulso: !!p.avulso, nomeAvulso: p.avulso ? p.nome : '', criadoEm:Date.now()};
   const modelos = await DB.todos('modelosRec');
 
   const linhaItem = (it, i) => `
@@ -2171,7 +2209,8 @@ async function formReceituario(p, existente){
     if(del) del.onclick = async () => {
       if(!await confirmar('Excluir este receituário?')) return;
       await DB.apagar('receituarios', r.id);
-      fecharModal(); aviso('Receituário excluído.'); telaFicha(p.id);
+      fecharModal(); aviso('Receituário excluído.');
+      if(p.id) telaFicha(p.id); else rotear();
     };
 
     modalCorpo.querySelector('#recSalvar').onclick = async () => {
@@ -2182,6 +2221,7 @@ async function formReceituario(p, existente){
       fecharModal();
       aviso('Receituário salvo.');
       imprimirReceituario(r, p);
+      if(!p.id) setTimeout(rotear, 900);
     };
   };
 
@@ -2205,20 +2245,40 @@ async function imprimirReceituario(r, p){
         ${c.contato ? `<div class="recSub">${esc(c.contato)}</div>` : ''}
       </div>
     </div>
-    <div class="recTitulo">Receituário – Biomedicina Estética</div>
-    <div class="recPac"><span>Paciente:</span> ${esc(p.nome)}</div>
+    <div class="recTitulo">Receituário</div>
+    <div class="recPac"><span>Paciente:</span> ${esc(r.avulso ? (r.nomeAvulso || p.nome || '') : p.nome)}</div>
     <ol class="recItens">
       ${r.itens.map(i => `<li><b>${esc(i.produto)}</b>${i.uso ? `<div>${esc(i.uso)}</div>` : ''}</li>`).join('')}
     </ol>
     ${r.orientacoes ? `<div class="recOri"><div class="recRot">Orientações</div>${esc(r.orientacoes)}</div>` : ''}
     <div class="recAss">
-      ${c.assinatura ? `<img src="${c.assinatura}" alt="">` : '<div style="height:52px"></div>'}
+      ${c.assinatura && c.assinarImpresso !== false ? `<img src="${c.assinatura}" alt="">` : '<div style="height:52px"></div>'}
       <div class="recRisco"></div>
       <div class="recSub">${esc(c.nome)}${linha2 ? ' · ' + esc(linha2) : ''}</div>
       <div class="recSub" style="margin-top:10px">${c.cidade ? esc(c.cidade) + ', ' : ''}${dataExtenso}</div>
     </div>`;
 
   setTimeout(() => window.print(), 150);
+}
+
+/* Receituário para quem não é paciente: não entra na base, fica numa lista à parte. */
+async function formReceituarioAvulso(){
+  abrirModal(`
+    <div class="topo"><h2>Receituário avulso</h2></div>
+    <p class="sub" style="margin:-8px 0 16px">Para alguém que não está cadastrada. Não entra na lista de pacientes.</p>
+    <label class="campo"><span>Nome</span><input id="avNome" autofocus></label>
+    <div class="acoes">
+      <button class="btn texto" id="avCanc">Cancelar</button>
+      <button class="btn" id="avOk">Continuar</button>
+    </div>`);
+  modalCorpo.querySelector('#avCanc').onclick = fecharModal;
+  modalCorpo.querySelector('#avOk').onclick = () => {
+    const nome = modalCorpo.querySelector('#avNome').value.trim();
+    if(!nome){ aviso('Informe o nome.'); return; }
+    fecharModal();
+    formReceituario({id:'', nome, avulso:true}, null);
+  };
+  setTimeout(() => modalCorpo.querySelector('#avNome').focus(), 60);
 }
 
 async function verReceituario(rid, p){
