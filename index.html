@@ -222,6 +222,31 @@
   .assinPad{width:min(92vw,640px);height:min(38vw,240px);border:1.5px dashed var(--linha2);border-radius:var(--r2);background:var(--branco);touch-action:none}
   .assinLinha{width:min(80vw,520px);border-top:1px solid var(--linha2);padding-top:8px;text-align:center;font-size:12.5px;color:var(--cinza)}
 
+  /* folha do receituário — só existe na impressão */
+  #folha{display:none}
+  @media print{
+    @page{size:A4;margin:16mm 18mm}
+    body{background:#fff}
+    body>*{display:none!important}
+    body>#folha{display:block!important;font-family:var(--sans);color:#000}
+    .aviso{display:none!important}
+    .recTopo{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid #ccc}
+    .recTopo img{height:52px}
+    .recNome{font-family:var(--serif);font-size:20px}
+    .recSub{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#555;margin-top:3px}
+    .recTitulo{text-align:center;font-family:var(--serif);font-size:17px;margin:26px 0 22px}
+    .recPac{font-size:13px;padding-bottom:14px;border-bottom:1px solid #eee}
+    .recPac span{color:#777}
+    .recItens{margin:20px 0 0;padding-left:20px;font-size:13px;line-height:1.7}
+    .recItens li{margin-bottom:13px;page-break-inside:avoid}
+    .recItens li div{color:#333;margin-top:2px}
+    .recOri{margin-top:22px;padding-top:14px;border-top:1px solid #eee;font-size:13px;color:#333;white-space:pre-wrap}
+    .recRot{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#777;margin-bottom:5px}
+    .recAss{margin-top:46px;text-align:center;page-break-inside:avoid}
+    .recAss img{display:block;max-width:230px;max-height:70px;object-fit:contain;margin:0 auto}
+    .recRisco{width:230px;height:1px;background:#bbb;margin:2px auto 6px}
+  }
+
   .aviso{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--preto);color:var(--branco);padding:10px 18px;border-radius:999px;font-size:13.5px;z-index:60;animation:sobe .28s var(--ease)}
   @keyframes sobe{from{opacity:0;transform:translate(-50%,8px)}}
   @media(min-width:1024px){.aviso{bottom:28px}}
@@ -258,6 +283,8 @@
 <nav class="rodape" id="rodape"></nav>
 
 <main><div class="area" id="tela"></div></main>
+
+<div id="folha"></div>
 
 <div id="login">
   <form class="cxLogin" id="frmLogin">
@@ -350,6 +377,7 @@ favicon.href = ICONE; favicon2.href = ICONE;
 const ICO = {
   inicio:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   pacientes:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16.5 5.5a3.2 3.2 0 0 1 0 5.6M18 20a6 6 0 0 0-2-4.4"/></svg>',
+  config:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.5.55.88 1.06 1H21a2 2 0 0 1 0 4h-.09c-.51.12-.92.5-1.06 1z"/></svg>',
   fin:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2 2.6 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/></svg>',
   agenda:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   sol:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v3M12 18.5v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>', busca:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -475,7 +503,8 @@ const abas = [
   {rota:'#/', rotulo:'Início', ico:'inicio'},
   {rota:'#/pacientes', rotulo:'Pacientes', ico:'pacientes'},
   {rota:'#/agenda', rotulo:'Agenda', ico:'agenda'},
-  {rota:'#/laser', rotulo:'Laser', ico:'sol'}, {rota:'#/financeiro', rotulo:'Financeiro', ico:'fin'}
+  {rota:'#/laser', rotulo:'Laser', ico:'sol'}, {rota:'#/financeiro', rotulo:'Financeiro', ico:'fin'},
+  {rota:'#/config', rotulo:'Ajustes', ico:'config'}
 ];
 document.getElementById('menu').innerHTML = abas.map(a => `<a href="${a.rota}" data-r="${a.rota}">${ICO[a.ico]}${a.rotulo}</a>`).join('');
 document.getElementById('rodape').innerHTML = abas.map(a => `<a href="${a.rota}" data-r="${a.rota}">${ICO[a.ico]}${a.rotulo}</a>`).join('');
@@ -497,6 +526,7 @@ async function rotear(){
   if(rota === '#/pacientes') return telaPacientes();
   if(rota === '#/laser') return telaLaser(); if(rota === '#/agenda') return telaAgenda();
   if(rota === '#/financeiro') return telaFinanceiro();
+  if(rota === '#/config') return telaConfig();
   return telaInicio();
 }
 addEventListener('hashchange', rotear);
@@ -718,6 +748,7 @@ function abaDados(alvo, p){
     for(const r of await DB.por('retornos','pacienteId',p.id)) await DB.apagar('retornos', r.id);
     for(const t2 of await DB.por('termos','pacienteId',p.id)) await DB.apagar('termos', t2.id);
     for(const f2 of await DB.por('fichas','pacienteId',p.id)) await DB.apagar('fichas', f2.id);
+    for(const r2 of await DB.por('receituarios','pacienteId',p.id)) await DB.apagar('receituarios', r2.id);
     await DB.apagar('anamneses', p.id);
     await DB.apagar('pacientes', p.id);
     aviso('Paciente excluída.');
@@ -750,23 +781,27 @@ async function abaAnamnese(alvo, p){
 
 async function abaHistorico(alvo, p){
   const [ats, rets, ans, termos] = await Promise.all([DB.por('atendimentos','pacienteId',p.id), DB.por('retornos','pacienteId',p.id), DB.por('anotacoes','pacienteId',p.id), DB.por('termos','pacienteId',p.id)]);
+  const receituarios = await DB.por('receituarios','pacienteId',p.id);
   const anotadas = new Set(ans.filter(a => a.imagem).map(a => a.id));
 
   const eventos = [
     ...ats.map(a => ({tipo:'atendimento', data:a.data, dado:a})),
     ...rets.map(r => ({tipo:'retorno', data:r.data, dado:r})),
-    ...termos.map(t => ({tipo:'termo', data:t.data, dado:t}))
+    ...termos.map(t => ({tipo:'termo', data:t.data, dado:t})),
+    ...receituarios.map(x => ({tipo:'receituario', data:x.data, dado:x}))
   ].sort((x,y) => y.data.localeCompare(x.data));
 
   alvo.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:26px;flex-wrap:wrap">
       <button class="btn claro" id="novoRet">Marcar retorno</button>
       <button class="btn claro" id="novoTermo">Termo</button>
+      <button class="btn claro" id="novoRec">Receituário</button>
     </div>
     <div id="tempo"></div>`;
 
   alvo.querySelector('#novoRet').onclick = () => formRetorno(p);
   alvo.querySelector('#novoTermo').onclick = () => formTermo(p);
+  alvo.querySelector('#novoRec').onclick = () => formReceituario(p, null);
 
   const t = alvo.querySelector('#tempo');
   if(!eventos.length){
@@ -785,6 +820,17 @@ async function abaHistorico(alvo, p){
         <div style="margin-top:8px;display:flex;gap:4px">
           ${!e.dado.concluido ? `<button class="btn texto" data-ok="${e.dado.id}">Marcar como feito</button>` : ''}
           <button class="btn texto perigo" data-delr="${e.dado.id}">Excluir</button>
+        </div></div>`;
+    }
+    if(e.tipo === 'receituario'){
+      const rc = e.dado;
+      return `<div class="evento">
+        <div class="data">${dataBR(e.data)}</div>
+        <h3>Receituário</h3>
+        <div class="meta">${rc.itens.length} ${rc.itens.length > 1 ? 'itens' : 'item'}${rc.itens[0] ? ' · ' + esc(rc.itens[0].produto) : ''}</div>
+        <div style="margin-top:8px;display:flex;gap:4px">
+          <button class="btn texto" data-vrec="${rc.id}">Ver e editar</button>
+          <button class="btn texto" data-prec="${rc.id}">Imprimir</button>
         </div></div>`;
     }
     if(e.tipo === 'termo'){
@@ -819,6 +865,11 @@ async function abaHistorico(alvo, p){
     aviso('Retorno concluído.'); abaHistorico(alvo, p);
   });
   t.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => verTermo(b.dataset.vt, p));
+  t.querySelectorAll('[data-vrec]').forEach(b => b.onclick = () => verReceituario(b.dataset.vrec, p));
+  t.querySelectorAll('[data-prec]').forEach(b => b.onclick = async () => {
+    const rc = await DB.ler('receituarios', b.dataset.vrec || b.dataset.prec);
+    if(rc) imprimirReceituario(rc, p);
+  });
   t.querySelectorAll('[data-delt]').forEach(b => b.onclick = async () => {
     if(!await confirmar('Excluir este termo assinado? Ele é um documento da paciente.')) return;
     await DB.apagar('termos', b.dataset.delt);
@@ -1975,6 +2026,204 @@ async function telaLaserPessoa(pid){
           ${s.obs ? `<div class="obs" style="margin-top:6px">${esc(s.obs)}</div>` : ''}
           <div style="margin-top:8px"><a class="btn texto" href="#/laser/${s.diaId}" style="padding-left:0">Abrir o dia</a></div>
         </div>`).join('')}</div>`}`;
+}
+
+
+/* ---------- configurações e receituário ---------- */
+const LOGO_REC = "data:image/png;base64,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";
+
+async function lerConfig(){
+  return (await DB.ler('config', 'geral')) ||
+    {id:'geral', nome:'Emylle Machado', titulo:'Biomédica esteta', registro:'', contato:'', cidade:'Vacaria', assinatura:'', atualizadoEm:0};
+}
+
+async function telaConfig(){
+  const c = await lerConfig();
+  tela.innerHTML = `
+    <div class="cabecalho"><div><h1>Configurações</h1><p class="sub">Dados que saem impressos nos documentos</p></div></div>
+    <div class="cartao" style="padding:24px 22px 8px">
+      <div class="dupla">
+        <label class="campo"><span>Nome</span><input id="cfnome" value="${esc(c.nome)}"></label>
+        <label class="campo"><span>Título profissional</span><input id="cftit" value="${esc(c.titulo)}"></label>
+        <label class="campo"><span>Registro (CRBM)</span><input id="cfreg" value="${esc(c.registro)}" placeholder="CRBM 00000"></label>
+        <label class="campo"><span>Cidade</span><input id="cfcid" value="${esc(c.cidade)}"></label>
+      </div>
+      <label class="campo"><span>Contato <span style="font-weight:400;color:var(--cinza)">(telefone, e-mail ou endereço)</span></span><input id="cfcont" value="${esc(c.contato)}"></label>
+    </div>
+
+    <div class="etiqueta" style="margin:26px 0 10px">Sua assinatura</div>
+    <div class="cartao" style="padding:18px 22px">
+      ${c.assinatura
+        ? `<img src="${c.assinatura}" alt="Assinatura" style="display:block;width:100%;max-width:340px;max-height:110px;object-fit:contain">`
+        : `<p class="sub" style="margin:0">Ainda não assinada. Ela sai impressa em todo receituário.</p>`}
+      <div style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn claro" id="cfAssinar">${c.assinatura ? 'Assinar de novo' : 'Assinar agora'}</button>
+        ${c.assinatura ? '<button class="btn texto perigo" id="cfLimpar">Remover</button>' : ''}
+      </div>
+    </div>
+    <p class="sub" style="text-align:right;margin-top:12px" id="cfEstado">Salva sozinho enquanto você escreve.</p>`;
+
+  let timer;
+  const salvar = async () => {
+    const reg = {...c,
+      nome: tela.querySelector('#cfnome').value.trim(),
+      titulo: tela.querySelector('#cftit').value.trim(),
+      registro: tela.querySelector('#cfreg').value.trim(),
+      cidade: tela.querySelector('#cfcid').value.trim(),
+      contato: tela.querySelector('#cfcont').value.trim(),
+      atualizadoEm: Date.now()};
+    Object.assign(c, reg);
+    await DB.gravar('config', reg);
+    tela.querySelector('#cfEstado').textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  };
+  tela.querySelectorAll('#cfnome,#cftit,#cfreg,#cfcid,#cfcont').forEach(i =>
+    i.oninput = () => { clearTimeout(timer); timer = setTimeout(salvar, 600); });
+
+  tela.querySelector('#cfAssinar').onclick = async () => {
+    const ass = await Assinatura.abrir(c.nome || 'Assinatura');
+    if(!ass) return;
+    c.assinatura = ass;
+    await DB.gravar('config', {...c, atualizadoEm: Date.now()});
+    aviso('Assinatura salva.'); telaConfig();
+  };
+  const lim = tela.querySelector('#cfLimpar');
+  if(lim) lim.onclick = async () => {
+    if(!await confirmar('Remover a assinatura salva?')) return;
+    c.assinatura = '';
+    await DB.gravar('config', {...c, atualizadoEm: Date.now()});
+    aviso('Assinatura removida.'); telaConfig();
+  };
+}
+
+/* Receituário: itens digitados livremente, com modelos para reaproveitar. */
+async function formReceituario(p, existente){
+  const novo = !existente;
+  const r = existente || {id:id(), pacienteId:p.id, data:hoje(), itens:[{produto:'', uso:''}], orientacoes:'', criadoEm:Date.now()};
+  const modelos = await DB.todos('modelosRec');
+
+  const linhaItem = (it, i) => `
+    <div class="cartao" style="padding:12px 14px;margin-bottom:10px" data-item="${i}">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <span class="etiqueta" style="flex:1">Item ${i + 1}</span>
+        <button class="btn texto perigo" data-rmitem="${i}" style="padding:4px 9px;font-size:12px">Remover</button>
+      </div>
+      <input data-prod="${i}" value="${esc(it.produto)}" placeholder="Produto, concentração e quantidade"
+        style="width:100%;border:1px solid var(--linha);background:var(--nevoa);border-radius:var(--r);padding:9px 12px;font-size:14px;margin-bottom:8px">
+      <textarea data-uso="${i}" placeholder="Como usar" style="width:100%;border:1px solid var(--linha);background:var(--nevoa);border-radius:var(--r);padding:9px 12px;font-size:14px;min-height:56px;resize:vertical">${esc(it.uso)}</textarea>
+    </div>`;
+
+  const desenhar = () => {
+    abrirModal(`
+      <div class="topo"><h2>${novo ? 'Novo receituário' : 'Receituário'}</h2><span class="sub">${dataBR(r.data)}</span></div>
+      ${modelos.length ? `<label class="campo"><span>Começar de um modelo</span><select id="recModelo">
+        <option value="">—</option>
+        ${modelos.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('')}
+      </select></label>` : ''}
+      <label class="campo"><span>Data</span><input id="recData" type="date" value="${esc(r.data)}"></label>
+      <div style="max-height:44vh;overflow:auto;padding-right:4px">
+        <div id="recItens">${r.itens.map(linhaItem).join('')}</div>
+        <button class="btn claro" id="recAdd" style="width:100%">${ICO.mais}Adicionar item</button>
+        <label class="campo" style="margin-top:16px"><span>Orientações</span><textarea id="recOri">${esc(r.orientacoes)}</textarea></label>
+      </div>
+      <div class="acoes">
+        ${novo ? '' : '<button class="btn texto perigo" id="recDel" style="margin-right:auto">Excluir</button>'}
+        <button class="btn texto" id="recModSalvar">Salvar modelo</button>
+        <button class="btn texto" id="recCanc">Cancelar</button>
+        <button class="btn" id="recSalvar">Salvar e imprimir</button>
+      </div>`);
+
+    const ler = () => {
+      r.itens = r.itens.map((_, i) => ({
+        produto: modalCorpo.querySelector(`[data-prod="${i}"]`).value.trim(),
+        uso: modalCorpo.querySelector(`[data-uso="${i}"]`).value.trim()}));
+      r.orientacoes = modalCorpo.querySelector('#recOri').value.trim();
+      r.data = modalCorpo.querySelector('#recData').value || hoje();
+    };
+
+    modalCorpo.querySelector('#recAdd').onclick = () => { ler(); r.itens.push({produto:'', uso:''}); desenhar(); };
+    modalCorpo.querySelectorAll('[data-rmitem]').forEach(b => b.onclick = () => {
+      ler();
+      if(r.itens.length === 1){ aviso('O receituário precisa de ao menos um item.'); return; }
+      r.itens.splice(+b.dataset.rmitem, 1); desenhar();
+    });
+
+    const sel = modalCorpo.querySelector('#recModelo');
+    if(sel) sel.onchange = () => {
+      const m = modelos.find(x => x.id === sel.value);
+      if(!m) return;
+      r.itens = m.itens.map(i => ({...i}));
+      r.orientacoes = m.orientacoes || '';
+      desenhar();
+    };
+
+    modalCorpo.querySelector('#recCanc').onclick = fecharModal;
+
+    modalCorpo.querySelector('#recModSalvar').onclick = async () => {
+      ler();
+      if(!r.itens.some(i => i.produto)){ aviso('Preencha ao menos um item.'); return; }
+      const nome = prompt('Nome do modelo:', '');
+      if(!nome || !nome.trim()) return;
+      await DB.gravar('modelosRec', {id:id(), nome:nome.trim(), itens:r.itens.filter(i => i.produto), orientacoes:r.orientacoes, criadoEm:Date.now()});
+      aviso('Modelo salvo.');
+    };
+
+    const del = modalCorpo.querySelector('#recDel');
+    if(del) del.onclick = async () => {
+      if(!await confirmar('Excluir este receituário?')) return;
+      await DB.apagar('receituarios', r.id);
+      fecharModal(); aviso('Receituário excluído.'); telaFicha(p.id);
+    };
+
+    modalCorpo.querySelector('#recSalvar').onclick = async () => {
+      ler();
+      r.itens = r.itens.filter(i => i.produto);
+      if(!r.itens.length){ aviso('Preencha ao menos um item.'); return; }
+      await DB.gravar('receituarios', r);
+      fecharModal();
+      aviso('Receituário salvo.');
+      imprimirReceituario(r, p);
+    };
+  };
+
+  desenhar();
+}
+
+/* Monta a folha e chama a impressão do navegador (no iPad: salvar em PDF ou compartilhar). */
+async function imprimirReceituario(r, p){
+  const c = await lerConfig();
+  const dt = new Date(r.data + 'T12:00:00');
+  const dataExtenso = dt.toLocaleDateString('pt-BR', {day:'numeric', month:'long', year:'numeric'});
+  const linha2 = [c.titulo, c.registro].filter(Boolean).join(' · ');
+
+  const folha = document.getElementById('folha');
+  folha.innerHTML = `
+    <div class="recTopo">
+      <img src="${LOGO_REC}" alt="">
+      <div>
+        <div class="recNome">${esc(c.nome)}</div>
+        <div class="recSub">${esc(linha2)}</div>
+        ${c.contato ? `<div class="recSub">${esc(c.contato)}</div>` : ''}
+      </div>
+    </div>
+    <div class="recTitulo">Receituário – Biomedicina Estética</div>
+    <div class="recPac"><span>Paciente:</span> ${esc(p.nome)}</div>
+    <ol class="recItens">
+      ${r.itens.map(i => `<li><b>${esc(i.produto)}</b>${i.uso ? `<div>${esc(i.uso)}</div>` : ''}</li>`).join('')}
+    </ol>
+    ${r.orientacoes ? `<div class="recOri"><div class="recRot">Orientações</div>${esc(r.orientacoes)}</div>` : ''}
+    <div class="recAss">
+      ${c.assinatura ? `<img src="${c.assinatura}" alt="">` : '<div style="height:52px"></div>'}
+      <div class="recRisco"></div>
+      <div class="recSub">${esc(c.nome)}${linha2 ? ' · ' + esc(linha2) : ''}</div>
+      <div class="recSub" style="margin-top:10px">${c.cidade ? esc(c.cidade) + ', ' : ''}${dataExtenso}</div>
+    </div>`;
+
+  setTimeout(() => window.print(), 150);
+}
+
+async function verReceituario(rid, p){
+  const r = await DB.ler('receituarios', rid);
+  if(r) formReceituario(p, r);
 }
 
 /* ---------- financeiro ---------- */
