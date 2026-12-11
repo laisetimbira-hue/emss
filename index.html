@@ -2396,9 +2396,9 @@ function desenharRetro(d, logo){
   /* três números lado a lado */
   const tres = [[d.pacientes, 'PACIENTES'], [d.novas, 'NOVAS'], [d.cidades.length, 'CIDADES']];
   tres.forEach(([v, r], i) => {
-    const cx = 180 + i * 360;
+    const cx = 280 + i * 260;
     x.strokeStyle = LINHA; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(cx - 140, 790); x.lineTo(cx + 140, 790); x.stroke();
+    x.beginPath(); x.moveTo(cx - 108, 790); x.lineTo(cx + 108, 790); x.stroke();
     x.font = '78px Georgia, serif'; x.fillStyle = PRETO; x.textAlign = 'center';
     x.fillText(String(v), cx, 880);
     x.font = '600 21px -apple-system, Helvetica, sans-serif'; x.fillStyle = CINZA;
@@ -2409,7 +2409,7 @@ function desenharRetro(d, logo){
   });
 
   /* procedimentos, em barras */
-  x.strokeStyle = LINHA; x.beginPath(); x.moveTo(90, 1000); x.lineTo(990, 1000); x.stroke();
+  x.strokeStyle = LINHA; x.beginPath(); x.moveTo(150, 1000); x.lineTo(930, 1000); x.stroke();
   espacado('PROCEDIMENTOS DO ANO', 0, 1050, 6, '600 23px -apple-system, Helvetica, sans-serif', CINZA);
 
   const top = d.procedimentos.slice(0, 5);
@@ -2424,19 +2424,19 @@ function desenharRetro(d, logo){
     const y = 1118 + i * 98;
     /* posição no ranking */
     x.textAlign = 'left'; x.font = '34px Georgia, serif'; x.fillStyle = VERDE;
-    x.fillText(String(i + 1).padStart(2, '0'), 90, y);
+    x.fillText(String(i + 1).padStart(2, '0'), 150, y);
     /* nome, cortado se for muito comprido */
     x.font = '31px -apple-system, Helvetica, sans-serif'; x.fillStyle = PRETO;
     let nome = p.nome;
-    while(x.measureText(nome).width > 640 && nome.length > 4) nome = nome.slice(0, -2);
+    while(x.measureText(nome).width > 520 && nome.length > 4) nome = nome.slice(0, -2);
     if(nome !== p.nome) nome += '…';
-    x.fillText(nome, 168, y);
+    x.fillText(nome, 228, y);
     /* contagem */
     x.textAlign = 'right'; x.font = '40px Georgia, serif'; x.fillStyle = PRETO;
-    x.fillText(String(p.n), 990, y + 2);
+    x.fillText(String(p.n), 930, y + 2);
     /* barra */
-    barra(168, y + 22, 822, 8, '#ece9e4');
-    barra(168, y + 22, 822 * (p.n / maior), 8, VERDE);
+    barra(228, y + 22, 702, 8, '#ece9e4');
+    barra(228, y + 22, 702 * (p.n / maior), 8, VERDE);
   });
 
   if(!top.length){
@@ -2446,7 +2446,7 @@ function desenharRetro(d, logo){
   /* mês mais movimentado */
   const yMes = 1620;
   x.strokeStyle = LINHA; x.lineWidth = 2;
-  x.beginPath(); x.moveTo(90, yMes); x.lineTo(990, yMes); x.stroke();
+  x.beginPath(); x.moveTo(150, yMes); x.lineTo(930, yMes); x.stroke();
   if(d.total){
     espacado('MÊS MAIS MOVIMENTADO', 0, yMes + 52, 6, '600 23px -apple-system, Helvetica, sans-serif', CINZA);
     const m = MESES[d.pico];
