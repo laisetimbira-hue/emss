@@ -2414,14 +2414,29 @@ function desenharRetro(d, logo){
 
   const top = d.procedimentos.slice(0, 5);
   const maior = top.length ? top[0].n : 1;
+  const barra = (bx, by, larg, alt, cor) => {   // ponta arredondada
+    x.fillStyle = cor; x.beginPath();
+    x.roundRect ? x.roundRect(bx, by, Math.max(larg, alt), alt, alt / 2)
+                : x.rect(bx, by, Math.max(larg, alt), alt);
+    x.fill();
+  };
   top.forEach((p, i) => {
-    const y = 1130 + i * 92;
-    x.textAlign = 'left'; x.font = '30px -apple-system, Helvetica, sans-serif'; x.fillStyle = PRETO;
-    x.fillText(p.nome, 90, y);
-    x.textAlign = 'right'; x.font = '34px Georgia, serif';
-    x.fillText(String(p.n), 990, y);
-    x.fillStyle = LINHA; x.fillRect(90, y + 18, 900, 7);
-    x.fillStyle = VERDE; x.fillRect(90, y + 18, 900 * (p.n / maior), 7);
+    const y = 1118 + i * 98;
+    /* posição no ranking */
+    x.textAlign = 'left'; x.font = '34px Georgia, serif'; x.fillStyle = VERDE;
+    x.fillText(String(i + 1).padStart(2, '0'), 90, y);
+    /* nome, cortado se for muito comprido */
+    x.font = '31px -apple-system, Helvetica, sans-serif'; x.fillStyle = PRETO;
+    let nome = p.nome;
+    while(x.measureText(nome).width > 640 && nome.length > 4) nome = nome.slice(0, -2);
+    if(nome !== p.nome) nome += '…';
+    x.fillText(nome, 168, y);
+    /* contagem */
+    x.textAlign = 'right'; x.font = '40px Georgia, serif'; x.fillStyle = PRETO;
+    x.fillText(String(p.n), 990, y + 2);
+    /* barra */
+    barra(168, y + 22, 822, 8, '#ece9e4');
+    barra(168, y + 22, 822 * (p.n / maior), 8, VERDE);
   });
 
   if(!top.length){
