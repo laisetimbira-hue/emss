@@ -510,7 +510,7 @@ document.getElementById('menu').innerHTML = abas.map(a => `<a href="${a.rota}" d
 document.getElementById('rodape').innerHTML = abas.map(a => `<a href="${a.rota}" data-r="${a.rota}">${ICO[a.ico]}${a.rotulo}</a>`).join('');
 
 function marcarAtivo(rota){
-  const base = rota.startsWith('#/paciente/') ? '#/pacientes' : rota.startsWith('#/laser/') ? '#/laser' : rota;
+  const base = rota.startsWith('#/paciente/') ? '#/pacientes' : rota.startsWith('#/laser/') ? '#/laser' : rota === '#/retro' ? '#/financeiro' : rota;
   document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('ativo', a.dataset.r === base));
 }
 
@@ -526,6 +526,7 @@ async function rotear(){
   if(rota === '#/pacientes') return telaPacientes();
   if(rota === '#/laser') return telaLaser(); if(rota === '#/agenda') return telaAgenda();
   if(rota === '#/financeiro') return telaFinanceiro();
+  if(rota === '#/retro') return telaRetro();
   if(rota === '#/config') return telaConfig();
   return telaInicio();
 }
@@ -2293,6 +2294,219 @@ async function verReceituario(rid, p){
   if(r) formReceituario(p, r);
 }
 
+
+/* ---------- retrospectiva do ano ---------- */
+let anoRetro = new Date().getFullYear();
+
+/* Junta tudo que aconteceu no ano: atendimentos da clínica + sessões de laser. */
+async function dadosRetro(ano){
+  const [ats, pacs, dias, lpes, recs, fotos, recits, rets] = await Promise.all([
+    DB.todos('atendimentos'), DB.todos('pacientes'), DB.todos('laser'), DB.todos('laserPessoas'),
+    DB.todos('receitas'), DB.todos('fotos'), DB.todos('receituarios'), DB.todos('retornos')
+  ]);
+  const a = String(ano);
+  const noAno = d => String(d || '').startsWith(a);
+
+  const atsAno = ats.filter(x => noAno(x.data));
+  const sessoes = [];
+  dias.filter(d => noAno(d.data)).forEach(d =>
+    (d.pessoas || []).filter(p => p.status === 'atendida')
+      .forEach(p => sessoes.push({...p, data: d.data, cidade: d.cidade})));
+
+  /* contagem por procedimento, juntando grafias diferentes */
+  const chave = s => String(s || '').trim().toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  const mapa = new Map();
+  const somar = nome => {
+    const k = chave(nome);
+    if(!k) return;
+    const at = mapa.get(k) || {nome: String(nome).trim(), n: 0};
+    at.n++; mapa.set(k, at);
+  };
+  atsAno.forEach(x => somar(x.procedimento));
+  sessoes.forEach(() => somar('Depilação a laser'));
+  const procedimentos = [...mapa.values()].sort((x, y) => y.n - x.n);
+
+  /* movimento por mês */
+  const porMes = Array(12).fill(0);
+  atsAno.forEach(x => porMes[+x.data.slice(5,7) - 1]++);
+  sessoes.forEach(x => porMes[+x.data.slice(5,7) - 1]++);
+  const pico = porMes.indexOf(Math.max(...porMes));
+
+  /* pessoas atendidas e quem veio mais vezes */
+  const vezes = new Map();
+  atsAno.forEach(x => { if(x.pacienteId) vezes.set(x.pacienteId, (vezes.get(x.pacienteId) || 0) + 1); });
+  const sessoesPorPessoa = new Map();
+  sessoes.forEach(x => { if(x.pessoaId) sessoesPorPessoa.set(x.pessoaId, (sessoesPorPessoa.get(x.pessoaId) || 0) + 1); });
+
+  let fiel = null;
+  [...vezes.entries()].forEach(([pid, n]) => {
+    if(!fiel || n > fiel.n) fiel = {n, nome: (pacs.find(p => p.id === pid) || {}).nome || ''};
+  });
+  [...sessoesPorPessoa.entries()].forEach(([pid, n]) => {
+    if(!fiel || n > fiel.n) fiel = {n, nome: (lpes.find(p => p.id === pid) || {}).nome || ''};
+  });
+
+  const cidades = [...new Set(dias.filter(d => noAno(d.data)).map(d => d.cidade).filter(Boolean))];
+  const novas = pacs.filter(p => p.criadoEm && new Date(p.criadoEm).getFullYear() === ano).length;
+  const recsAno = recs.filter(x => noAno(x.data));
+  const recebido = recsAno.filter(x => x.status === 'recebido').reduce((t,x) => t + (x.valorCentavos || 0), 0);
+  const faturado = recsAno.reduce((t,x) => t + (x.valorCentavos || 0), 0);
+  const total = atsAno.length + sessoes.length;
+
+  return {
+    ano, total, procedimentos, pico, porMes, cidades, novas, fiel,
+    pacientes: vezes.size + sessoesPorPessoa.size,
+    recebido, faturado,
+    ticket: total ? Math.round(faturado / total) : 0,
+    fotos: fotos.filter(f => noAno(f.data) || (f.criadoEm && new Date(f.criadoEm).getFullYear() === ano)).length,
+    receituarios: recits.filter(x => noAno(x.data)).length,
+    retornos: rets.filter(x => noAno(x.data) && x.concluido).length
+  };
+}
+
+/* Desenha o card 1080x1920 para postar. Sem nome de ninguém. */
+function desenharRetro(d, logo){
+  const C = document.createElement('canvas');
+  C.width = 1080; C.height = 1920;
+  const x = C.getContext('2d');
+  const VERDE = '#546054', PRETO = '#0c0c0b', CINZA = '#8b8b85', LINHA = '#e6e4e0';
+
+  x.fillStyle = '#faf9f7'; x.fillRect(0, 0, 1080, 1920);
+
+  /* texto com espaçamento entre letras — o canvas não faz isso sozinho */
+  const espacado = (txt, px, y, esp, fonte, cor) => {
+    x.font = fonte; x.fillStyle = cor; x.textAlign = 'left';
+    const larg = [...txt].reduce((t,c) => t + x.measureText(c).width + esp, 0) - esp;
+    let cx = 540 - larg / 2;
+    for(const c of txt){ x.fillText(c, cx, y); cx += x.measureText(c).width + esp; }
+  };
+  const centro = (txt, y, fonte, cor) => {
+    x.font = fonte; x.fillStyle = cor; x.textAlign = 'center'; x.fillText(txt, 540, y);
+  };
+
+  if(logo) x.drawImage(logo, 540 - (logo.width * 96 / logo.height) / 2, 110, logo.width * 96 / logo.height, 96);
+
+  espacado('RETROSPECTIVA', 0, 290, 7, '600 24px -apple-system, Helvetica, sans-serif', CINZA);
+  centro(String(d.ano), 420, '160px Georgia, serif', PRETO);
+
+  centro(String(d.total), 650, '170px Georgia, serif', VERDE);
+  espacado('ATENDIMENTOS', 0, 710, 6, '600 24px -apple-system, Helvetica, sans-serif', CINZA);
+
+  /* três números lado a lado */
+  const tres = [[d.pacientes, 'PACIENTES'], [d.novas, 'NOVAS'], [d.cidades.length, 'CIDADES']];
+  tres.forEach(([v, r], i) => {
+    const cx = 180 + i * 360;
+    x.strokeStyle = LINHA; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(cx - 140, 790); x.lineTo(cx + 140, 790); x.stroke();
+    x.font = '78px Georgia, serif'; x.fillStyle = PRETO; x.textAlign = 'center';
+    x.fillText(String(v), cx, 880);
+    x.font = '600 21px -apple-system, Helvetica, sans-serif'; x.fillStyle = CINZA;
+    const larg = [...r].reduce((t,c) => t + x.measureText(c).width + 5, 0) - 5;
+    x.textAlign = 'left';
+    let lx = cx - larg / 2;
+    for(const c of r){ x.fillText(c, lx, 920); lx += x.measureText(c).width + 5; }
+  });
+
+  /* procedimentos, em barras */
+  x.strokeStyle = LINHA; x.beginPath(); x.moveTo(90, 1000); x.lineTo(990, 1000); x.stroke();
+  espacado('PROCEDIMENTOS DO ANO', 0, 1050, 6, '600 23px -apple-system, Helvetica, sans-serif', CINZA);
+
+  const top = d.procedimentos.slice(0, 5);
+  const maior = top.length ? top[0].n : 1;
+  top.forEach((p, i) => {
+    const y = 1130 + i * 92;
+    x.textAlign = 'left'; x.font = '30px -apple-system, Helvetica, sans-serif'; x.fillStyle = PRETO;
+    x.fillText(p.nome, 90, y);
+    x.textAlign = 'right'; x.font = '34px Georgia, serif';
+    x.fillText(String(p.n), 990, y);
+    x.fillStyle = LINHA; x.fillRect(90, y + 18, 900, 7);
+    x.fillStyle = VERDE; x.fillRect(90, y + 18, 900 * (p.n / maior), 7);
+  });
+
+  if(!top.length){
+    centro('Nenhum atendimento registrado neste ano', 1160, '28px -apple-system, Helvetica, sans-serif', CINZA);
+  }
+
+  /* mês mais movimentado */
+  const yMes = 1620;
+  x.strokeStyle = LINHA; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(90, yMes); x.lineTo(990, yMes); x.stroke();
+  if(d.total){
+    espacado('MÊS MAIS MOVIMENTADO', 0, yMes + 52, 6, '600 23px -apple-system, Helvetica, sans-serif', CINZA);
+    const m = MESES[d.pico];
+    centro(m[0].toUpperCase() + m.slice(1), yMes + 118, '58px Georgia, serif', PRETO);
+  }
+
+  /* assinatura da marca */
+  centro('Emylle Machado', 1840, '42px Georgia, serif', PRETO);
+  espacado('BIOMÉDICA ESTETA', 0, 1886, 6, '600 21px -apple-system, Helvetica, sans-serif', CINZA);
+
+  return C;
+}
+
+async function telaRetro(){
+  const d = await dadosRetro(anoRetro);
+  const atual = new Date().getFullYear();
+
+  tela.innerHTML = `
+    <a href="#/financeiro" class="btn texto" style="margin-bottom:18px;padding-left:0">${ICO.volta}Financeiro</a>
+    <div class="cabecalho">
+      <div><h1>Retrospectiva</h1><p class="sub">O ano inteiro em um card</p></div>
+      <nav style="display:flex;align-items:center;gap:2px">
+        <button class="seta" id="rAnt">${ICO.esq}</button>
+        <span class="etiqueta" style="min-width:60px;text-align:center">${d.ano}</span>
+        <button class="seta" id="rProx" ${anoRetro >= atual ? 'disabled' : ''}>${ICO.dir}</button>
+      </nav>
+    </div>
+
+    <div style="text-align:center">
+      <img id="retroImg" alt="Retrospectiva ${d.ano}"
+        style="width:100%;max-width:320px;border:1px solid var(--linha);border-radius:var(--r2)">
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
+        <button class="btn" id="retroBaixar">Salvar imagem</button>
+      </div>
+      <p class="sub" style="margin-top:10px">No iPad, segure o dedo na imagem e escolha “Salvar em Fotos”.</p>
+    </div>
+
+    <div class="etiqueta" style="margin:34px 0 10px">Só para você — não vai na imagem</div>
+    <div class="grade3">
+      ${[['Faturado no ano', moeda(d.faturado)], ['Recebido', moeda(d.recebido)], ['Ticket médio', moeda(d.ticket)]]
+        .map(([r,v]) => `<div class="cartao" style="padding:20px 22px"><div class="etiqueta">${r}</div>
+          <div class="num" style="font-size:26px;margin-top:8px">${v}</div></div>`).join('')}
+    </div>
+    <div class="lista" style="margin-top:14px">
+      ${d.fiel && d.fiel.nome ? `<div class="linha" style="cursor:default">
+        <div class="ret" style="font-size:15px">${d.fiel.n}</div>
+        <div><b>${esc(d.fiel.nome)}</b><br><small>sua paciente mais frequente do ano</small></div></div>` : ''}
+      ${d.cidades.length ? `<div class="linha" style="cursor:default">
+        <div class="ret" style="font-size:15px">${d.cidades.length}</div>
+        <div><b>${esc(d.cidades.join(', '))}</b><br><small>cidades atendidas fora</small></div></div>` : ''}
+      <div class="linha" style="cursor:default">
+        <div class="ret" style="font-size:15px">${d.fotos}</div>
+        <div><b>Fotos registradas</b><br><small>${d.receituarios} receituários · ${d.retornos} retornos cumpridos</small></div></div>
+    </div>`;
+
+  tela.querySelector('#rAnt').onclick = () => { anoRetro--; telaRetro(); };
+  tela.querySelector('#rProx').onclick = () => { if(anoRetro < atual){ anoRetro++; telaRetro(); } };
+
+  /* a logo precisa estar carregada antes de entrar no desenho */
+  const logo = new Image();
+  logo.onload = logo.onerror = () => {
+    const C = desenharRetro(d, logo.complete && logo.naturalWidth ? logo : null);
+    const url = C.toDataURL('image/png');
+    const img = tela.querySelector('#retroImg');
+    if(img) img.src = url;
+    const bt = tela.querySelector('#retroBaixar');
+    if(bt) bt.onclick = () => {
+      const a = document.createElement('a');
+      a.href = url; a.download = `retrospectiva_${d.ano}.png`;
+      document.body.append(a); a.click(); a.remove();
+    };
+  };
+  logo.src = LOGO_REC;
+}
+
 /* ---------- financeiro ---------- */
 const ANGULOS = ['Frontal','Perfil direito','Perfil esquerdo','45° direito','45° esquerdo'];
 const PROCEDIMENTOS = ['Hipro','Toxina botulínica','Bioestimulador','Depilação a laser'];
@@ -2332,6 +2546,7 @@ async function telaFinanceiro(){
     <div class="cabecalho">
       <div><h1>Financeiro</h1><p class="sub" style="text-transform:capitalize">${mn} de ${mesFin.getFullYear()}</p></div>
       <nav style="display:flex;align-items:center;gap:2px">
+        <button class="btn texto" id="btRetro" style="font-size:13px">Retrospectiva</button>
         <button class="btn texto" id="hjFin" style="font-size:13px">Hoje</button>
         <button class="seta" id="antFin">${ICO.esq}</button>
         <button class="seta" id="proxFin">${ICO.dir}</button>
@@ -2372,6 +2587,7 @@ async function telaFinanceiro(){
   tela.querySelector('#antFin').onclick = () => { mesFin.setMonth(mesFin.getMonth()-1); telaFinanceiro(); };
   tela.querySelector('#proxFin').onclick = () => { mesFin.setMonth(mesFin.getMonth()+1); telaFinanceiro(); };
   tela.querySelector('#hjFin').onclick = () => { mesFin = new Date(); mesFin.setDate(1); telaFinanceiro(); };
+  tela.querySelector('#btRetro').onclick = () => { location.hash = '#/retro'; };
   tela.querySelector('#novaRec').onclick = () => formReceita(null, false, telaFinanceiro);
   tela.querySelector('#novaDesp').onclick = () => formDespesa(null, telaFinanceiro);
 
